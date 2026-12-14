@@ -1,0 +1,62 @@
+classDiagram
+    direction TB
+
+    class PaymentMethod {
+        <<abstract>>
+        -methodId : String
+        -providerName : String
+        +PaymentMethod(String methodId, String providerName)
+        +getMethodId() String
+        +getProviderName() String
+        #isValidAmount(double amount) boolean
+        +isRefundEligible(Transaction tx) boolean
+        +getChannelDetails() String*
+    }
+
+    class Processable {
+        <<interface>>
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+    }
+
+    class Refundable {
+        <<interface>>
+        +isRefundEligible(Transaction tx) boolean
+        +processRefund(Transaction tx) String
+    }
+
+    class CardPayment {
+        -maskedCardNumber : String
+        -cardNetwork : String
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    class QRISPayment {
+        -nmid : String
+        -eWalletApp : String
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    class VirtualAccountPayment {
+        -bankCode : String
+        -vaNumber : String
+        -expired : boolean
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    class Transaction
+    Processable <|.. PaymentMethod : implements
+    Refundable <|.. PaymentMethod : implements
+    PaymentMethod <|-- CardPayment : extends
+    PaymentMethod <|-- QRISPayment : extends
+    PaymentMethod <|-- VirtualAccountPayment : extends
+    Transaction o-- "1" PaymentMethod : aggregates

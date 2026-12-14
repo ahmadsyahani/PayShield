@@ -1,0 +1,302 @@
+classDiagram
+    direction TB
+
+    %% ===== INTERFACES =====
+    class Processable {
+        <<interface>>
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+    }
+
+    class Refundable {
+        <<interface>>
+        +isRefundEligible(Transaction tx) boolean
+        +processRefund(Transaction tx) String
+    }
+
+    class FeeStrategy {
+        <<interface>>
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class TransactionObserver {
+        <<interface>>
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+    }
+
+    %% ===== ENUMS =====
+    class TransactionStatus {
+        <<enumeration>>
+        PENDING
+        APPROVED
+        OTP_CHALLENGE
+        REJECTED_FRAUD
+        REFUNDED
+    }
+
+    class EntryType {
+        <<enumeration>>
+        CREDIT
+        DEBIT
+    }
+
+    %% ===== PAYMENT HIERARCHY =====
+    class PaymentMethod {
+        <<abstract>>
+        -methodId : String
+        -providerName : String
+        +PaymentMethod(String methodId, String providerName)
+        +getMethodId() String
+        +getProviderName() String
+        #isValidAmount(double amount) boolean
+        +isRefundEligible(Transaction tx) boolean
+        +getChannelDetails() String*
+    }
+
+    class CardPayment {
+        -maskedCardNumber : String
+        -cardNetwork : String
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    class QRISPayment {
+        -nmid : String
+        -eWalletApp : String
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    class VirtualAccountPayment {
+        -bankCode : String
+        -vaNumber : String
+        -expired : boolean
+        +validate(double amount) boolean
+        +calculateBaseFee(double amount) double
+        +processRefund(Transaction tx) String
+        +getChannelDetails() String
+    }
+
+    %% ===== FRAUD CHAIN OF RESPONSIBILITY =====
+    class FraudCheckResult {
+        -riskScore : int
+        -reasons : List~String~
+        +addRisk(int points, String reason) void
+        +getRiskScore() int
+        +getReasons() List~String~
+    }
+
+    class FraudRule {
+        <<abstract>>
+        -ruleName : String
+        #nextRule : FraudRule
+        +setNext(FraudRule nextRule) FraudRule
+        +evaluate(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void*
+    }
+
+    class BlacklistRule {
+        -blacklistedEntities : Set~String~
+        +addToBlacklist(String entity) void
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    class VelocityRule {
+        -maxTxPerWindow : int
+        -windowMinutes : int
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    class HighAmountRule {
+        -thresholdAmount : double
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    %% ===== STRATEGY IMPLEMENTATIONS =====
+    class StandardMDRStrategy {
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class FlatPromoFeeStrategy {
+        -discountRate : double
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class TieredVolumeFeeStrategy {
+        -volumeThreshold : double
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    %% ===== OBSERVER IMPLEMENTATIONS =====
+    class MerchantWebhookObserver {
+        -webhookEndpoint : String
+        -output : BiConsumer
+        -printReceipt(ConsoleTable table, Transaction tx, String event) void
+        -jsonMessage(Transaction tx, String eventMessage) String
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+    }
+
+    class SecurityAuditLogger {
+        -auditLogs : List~String~
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+        +getAuditLogs() List~String~
+    }
+
+    %% ===== CORE DOMAIN MODELS =====
+    class MerchantAccount {
+        -merchantId : String
+        -businessName : String
+        -ledger : SettlementLedger
+        -feeStrategy : FeeStrategy
+        +setFeeStrategy(FeeStrategy feeStrategy) void
+        +getLedger() SettlementLedger
+        +getFeeStrategy() FeeStrategy
+    }
+
+    class SettlementLedger {
+        -ledgerId : String
+        -currentBalance : BigDecimal
+        -totalProcessedVolume : BigDecimal
+        -entries : List~LedgerEntry~
+        +credit(String txId, double grossAmount, double netAmount, String note) void
+        +debit(String txId, double amount, String note) void
+        +canDebit(double amount) boolean
+        +getCurrentBalance() double
+        +getTotalProcessedVolume() double
+        +getEntries() List~LedgerEntry~
+    }
+
+    class LedgerEntry {
+        -entryId : String
+        -transactionId : String
+        -type : EntryType
+        -amount : double
+        -timestamp : LocalDateTime
+        -description : String
+    }
+
+    class Transaction {
+        -transactionId : String
+        -customerId : String
+        -ipAddress : String
+        -grossAmount : double
+        -feeAmount : double
+        -netAmount : double
+        -riskScore : int
+        -status : TransactionStatus
+        -timestamp : LocalDateTime
+        -merchant : MerchantAccount
+        -paymentMethod : PaymentMethod
+        +markApproved(double fee, double net) void
+        +markApproved(double fee, double net, int score) void
+        +markOtpChallenge(int score) void
+        +markRejectedFraud(int score) void
+        +markRefunded() void
+    }
+
+    class PaymentGatewayEngine {
+        -merchants : Map
+        -transactions : List~Transaction~
+        -observers : List~TransactionObserver~
+        -fraudChainHead : FraudRule
+        +registerMerchant(MerchantAccount merchant) void
+        +addObserver(TransactionObserver observer) void
+        +setFraudChain(FraudRule head) void
+        +processTransaction(Transaction tx) Transaction
+        +verifyOtpAndComplete(String txId, boolean otpValid) boolean
+        +refundTransaction(String txId, String reason) boolean
+        -settle(Transaction tx, int score) void
+        -notifyObservers(Transaction tx, String message) void
+        +demonstratePolymorphism() void
+        +demonstratePolymorphism(PrintStream output) void
+    }
+
+    %% ===== RELATIONSHIPS =====
+    Processable <|.. PaymentMethod : implements
+    Refundable <|.. PaymentMethod : implements
+    PaymentMethod <|-- CardPayment : extends
+    PaymentMethod <|-- QRISPayment : extends
+    PaymentMethod <|-- VirtualAccountPayment : extends
+
+    FraudRule <|-- BlacklistRule : extends
+    FraudRule <|-- VelocityRule : extends
+    FraudRule <|-- HighAmountRule : extends
+    FraudRule --> FraudRule : nextRule
+    FraudRule ..> FraudCheckResult : uses
+
+    FeeStrategy <|.. StandardMDRStrategy : implements
+    FeeStrategy <|.. FlatPromoFeeStrategy : implements
+    FeeStrategy <|.. TieredVolumeFeeStrategy : implements
+
+    TransactionObserver <|.. MerchantWebhookObserver : implements
+    TransactionObserver <|.. SecurityAuditLogger : implements
+
+    MerchantAccount *-- "1" SettlementLedger : composes
+    SettlementLedger *-- "0..*" LedgerEntry : composes
+    LedgerEntry --> EntryType : uses
+    MerchantAccount --> "1" FeeStrategy : uses
+
+    Transaction o-- "1" MerchantAccount : aggregates
+    Transaction o-- "1" PaymentMethod : aggregates
+    Transaction --> TransactionStatus : has
+
+    PaymentGatewayEngine o-- "0..*" MerchantAccount : manages
+    PaymentGatewayEngine o-- "0..*" Transaction : records
+    PaymentGatewayEngine o-- "0..*" TransactionObserver : notifies
+    PaymentGatewayEngine --> "1" FraudRule : fraudChainHead
+    PaymentGatewayEngine ..> FraudCheckResult : evaluates
+    class Main {
+        -table : ConsoleTable
+        -engine : PaymentGatewayEngine
+        +main(String[] args) void$
+        -runMenu(boolean directPayment) void
+        -createTransaction(MerchantAccount merchant) void
+        -selectChannel(String txId) PaymentMethod
+        -showLedgers() void
+        -showHistory() void
+    }
+    class DemoRunner {
+        -table : ConsoleTable
+        -engine : PaymentGatewayEngine
+        +run(PrintStream output) void$
+        -runDemoScenarios() void
+    }
+    class ConsoleTable {
+        -WIDTH : int
+        -out : PrintStream
+        -rupiah : NumberFormat
+        +title(String text) void
+        +prompt(String label) void
+        +row(String label, String value) void
+        +columns(int[] widths, String... cells) void
+        +amount(String label, Double value) void
+        +transactionAmounts(Transaction tx) void
+        +event(String event) void
+    }
+    Main ..> DemoRunner : menjalankan demo
+    Main --> PaymentGatewayEngine : transaksi
+    DemoRunner --> PaymentGatewayEngine : pengujian
+    Main --> ConsoleTable : menu
+    DemoRunner --> ConsoleTable : hasil demo
+    PaymentGatewayEngine ..> ConsoleTable : menu 8 dan galat
+    MerchantWebhookObserver ..> ConsoleTable : struk simulasi
+    ConsoleTable ..> Transaction : membaca nominal
+    Main ..> MerchantWebhookObserver : mendaftar
+    Main --> SecurityAuditLogger : riwayat
+    DemoRunner ..> MerchantWebhookObserver : mendaftar
+    DemoRunner --> SecurityAuditLogger : verifikasi
+    Main ..> CardPayment
+    Main ..> QRISPayment
+    Main ..> VirtualAccountPayment
+    Main ..> StandardMDRStrategy
+    Main ..> FlatPromoFeeStrategy
+    Main ..> TieredVolumeFeeStrategy
+    PaymentGatewayEngine ..> Refundable : refund

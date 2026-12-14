@@ -1,0 +1,45 @@
+classDiagram
+    direction TB
+
+    class FraudRule {
+        <<abstract>>
+        -ruleName : String
+        #nextRule : FraudRule
+        +setNext(FraudRule nextRule) FraudRule
+        +evaluate(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void*
+    }
+
+    class FraudCheckResult {
+        -riskScore : int
+        -reasons : List~String~
+        +addRisk(int points, String reason) void
+        +getRiskScore() int
+        +getReasons() List~String~
+    }
+
+    class BlacklistRule {
+        -blacklistedEntities : Set~String~
+        +addToBlacklist(String entity) void
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    class VelocityRule {
+        -maxTxPerWindow : int
+        -windowMinutes : int
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    class HighAmountRule {
+        -thresholdAmount : double
+        #applyRule(Transaction tx, List~Transaction~ history, FraudCheckResult result) void
+    }
+
+    class PaymentGatewayEngine
+    FraudRule <|-- BlacklistRule : extends
+    FraudRule <|-- VelocityRule : extends
+    FraudRule <|-- HighAmountRule : extends
+    FraudRule --> FraudRule : nextRule
+    FraudRule ..> FraudCheckResult : uses
+    PaymentGatewayEngine --> "1" FraudRule : fraudChainHead
+    PaymentGatewayEngine ..> FraudCheckResult : evaluates

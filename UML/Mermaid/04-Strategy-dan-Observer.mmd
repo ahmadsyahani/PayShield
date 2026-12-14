@@ -1,0 +1,53 @@
+classDiagram
+    direction TB
+
+    class FeeStrategy {
+        <<interface>>
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class StandardMDRStrategy {
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class FlatPromoFeeStrategy {
+        -discountRate : double
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class TieredVolumeFeeStrategy {
+        -volumeThreshold : double
+        +calculateMerchantFee(double grossAmount, double baseChannelFee, double monthlyVolume) double
+        +getStrategyName() String
+    }
+
+    class TransactionObserver {
+        <<interface>>
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+    }
+
+    class MerchantWebhookObserver {
+        -webhookEndpoint : String
+        -output : BiConsumer
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+    }
+
+    class SecurityAuditLogger {
+        -auditLogs : List~String~
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+        +getAuditLogs() List~String~
+    }
+
+    class MerchantAccount
+    class PaymentGatewayEngine
+    FeeStrategy <|.. StandardMDRStrategy : implements
+    FeeStrategy <|.. FlatPromoFeeStrategy : implements
+    FeeStrategy <|.. TieredVolumeFeeStrategy : implements
+    TransactionObserver <|.. MerchantWebhookObserver : implements
+    TransactionObserver <|.. SecurityAuditLogger : implements
+    MerchantAccount --> "1" FeeStrategy : uses
+    PaymentGatewayEngine o-- "0..*" MerchantAccount : manages
+    PaymentGatewayEngine o-- "0..*" TransactionObserver : notifies

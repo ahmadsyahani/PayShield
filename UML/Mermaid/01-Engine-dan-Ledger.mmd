@@ -1,0 +1,100 @@
+classDiagram
+    direction TB
+
+    class Main {
+        +main(String[] args) void$
+    }
+
+    class DemoRunner {
+        +run(PrintStream output) void$
+    }
+
+    class PaymentGatewayEngine {
+        -merchants : Map
+        -transactions : List~Transaction~
+        -observers : List~TransactionObserver~
+        -fraudChainHead : FraudRule
+        +registerMerchant(MerchantAccount merchant) void
+        +addObserver(TransactionObserver observer) void
+        +setFraudChain(FraudRule head) void
+        +processTransaction(Transaction tx) Transaction
+        +verifyOtpAndComplete(String txId, boolean otpValid) boolean
+        +refundTransaction(String txId, String reason) boolean
+        +demonstratePolymorphism() void
+    }
+
+    class Transaction {
+        -transactionId : String
+        -customerId : String
+        -ipAddress : String
+        -grossAmount : double
+        -feeAmount : double
+        -netAmount : double
+        -riskScore : int
+        -status : TransactionStatus
+        -timestamp : LocalDateTime
+        -merchant : MerchantAccount
+        -paymentMethod : PaymentMethod
+        +markApproved(double fee, double net, int score) void
+        +markOtpChallenge(int score) void
+        +markRejectedFraud(int score) void
+        +markRefunded() void
+    }
+
+    class MerchantAccount {
+        -merchantId : String
+        -businessName : String
+        -ledger : SettlementLedger
+        -feeStrategy : FeeStrategy
+        +setFeeStrategy(FeeStrategy feeStrategy) void
+        +getLedger() SettlementLedger
+        +getFeeStrategy() FeeStrategy
+    }
+
+    class SettlementLedger {
+        -ledgerId : String
+        -currentBalance : BigDecimal
+        -totalProcessedVolume : BigDecimal
+        -entries : List~LedgerEntry~
+        +credit(String txId, double grossAmount, double netAmount, String note) void
+        +debit(String txId, double amount, String note) void
+        +canDebit(double amount) boolean
+        +getCurrentBalance() double
+        +getTotalProcessedVolume() double
+        +getEntries() List~LedgerEntry~
+    }
+
+    class LedgerEntry {
+        -entryId : String
+        -transactionId : String
+        -type : EntryType
+        -amount : double
+        -timestamp : LocalDateTime
+        -description : String
+    }
+
+    class TransactionStatus {
+        <<enumeration>>
+        PENDING
+        APPROVED
+        OTP_CHALLENGE
+        REJECTED_FRAUD
+        REFUNDED
+    }
+
+    class EntryType {
+        <<enumeration>>
+        CREDIT
+        DEBIT
+    }
+
+    MerchantAccount *-- "1" SettlementLedger : composes
+    SettlementLedger *-- "0..*" LedgerEntry : composes
+    LedgerEntry --> EntryType : uses
+    Transaction o-- "1" MerchantAccount : aggregates
+    Transaction --> TransactionStatus : has
+    PaymentGatewayEngine o-- "0..*" MerchantAccount : manages
+    PaymentGatewayEngine o-- "0..*" Transaction : records
+    Main ..> DemoRunner : menjalankan demo
+    Main --> PaymentGatewayEngine : memakai
+    DemoRunner --> PaymentGatewayEngine : menguji

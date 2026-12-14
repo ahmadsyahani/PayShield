@@ -1,0 +1,47 @@
+classDiagram
+    direction TB
+    class Main {
+        -table : ConsoleTable
+        -engine : PaymentGatewayEngine
+        +main(String[] args) void$
+        -runMenu(boolean directPayment) void
+        -createTransaction(MerchantAccount merchant) void
+        -selectChannel(String txId) PaymentMethod
+        -showLedgers() void
+        -showHistory() void
+    }
+    class DemoRunner {
+        -table : ConsoleTable
+        -engine : PaymentGatewayEngine
+        +run(PrintStream output) void$
+        -runDemoScenarios() void
+    }
+    class ConsoleTable {
+        -WIDTH : int
+        -out : PrintStream
+        -rupiah : NumberFormat
+        +title(String text) void
+        +prompt(String label) void
+        +row(String label, String value) void
+        +columns(int[] widths, String... cells) void
+        +amount(String label, Double value) void
+        +transactionAmounts(Transaction tx) void
+        +event(String event) void
+    }
+    class MerchantWebhookObserver {
+        -webhookEndpoint : String
+        -output : BiConsumer
+        -printReceipt(ConsoleTable table, Transaction tx, String event) void
+        -jsonMessage(Transaction tx, String eventMessage) String
+        +onTransactionEvent(Transaction tx, String eventMessage) void
+    }
+    class Transaction
+    class PaymentGatewayEngine
+    Main ..> DemoRunner : menu 1
+    Main --> ConsoleTable : menu
+    DemoRunner --> ConsoleTable : hasil
+    Main --> PaymentGatewayEngine : transaksi
+    DemoRunner --> PaymentGatewayEngine : pengujian
+    PaymentGatewayEngine ..> ConsoleTable : menu 8 dan galat
+    MerchantWebhookObserver ..> ConsoleTable : struk
+    ConsoleTable ..> Transaction : nominal
